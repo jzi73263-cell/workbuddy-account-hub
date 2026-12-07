@@ -1,6 +1,6 @@
 [package]
 name = "workbuddy-account-hub"
-version = "0.7.17"
+version = "0.7.18"
 edition = "2021"
 description = "WorkBuddy 账户中枢：秒切多账号且对话历史 100% 保留（本地 Tauri 2 + Rust）"
 authors = ["you"]
@@ -25,8 +25,14 @@ reqwest = { version = "0.12", features = ["json", "stream", "rustls-tls"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls-native-roots"] }
 
 [profile.release]
-panic = "abort"
-strip = true
+# v0.7.18：切换账号的最后一步若 panic，abort 会让进程直接以
+# 0xc0000409（FAST_FAIL_FATAL_APP_EXIT）静默退出 —— 无对话框、无日志、无符号，
+# 用户只看到「切换成功但 Hub 没了」。改成 unwind + 保留符号/行号：
+#   1) main 里的 panic hook 能把完整消息与回溯写到 exe 同级 hub_panic.log；
+#   2) 单个 command panic 只让该次调用失败，不再拖死整个 GUI。
+panic = "unwind"
+strip = false
+debug = 1
 opt-level = "s"
 
 # account_ops: 纯文件/进程逻辑（无网络）；wb_api: 官方接口网络层

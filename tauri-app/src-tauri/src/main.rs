@@ -1542,5 +1542,44 @@ fn spawn_renew_guard(app: tauri::AppHandle) {
 }
 
 fn main() {
+    install_panic_logger();
     run();
+}
+
+/// v0.7.18 诊断：把 panic 落盘。
+///
+/// 背景：release 原本 `panic = "abort"` + `strip = true`，切换账号的最后一步一旦
+/// panic，进程直接以 0xc0000409 退出 —— 没有消息、没有日志、没有符号，用户只看到
+/// 「切换成功了但 Hub 没了」，从外部完全无法定位（连续两次崩溃偏移都是 0x48e5c5，
+/// 而那只是 abort 实现里的 __fastfail，反查不到调用点）。
+///
+/// 这里先记「消息 + 完整回溯 + 行号」到 exe 同级 `hub_panic.log`，再照常继续；
+/// 配合 Cargo.toml 改 unwind 后，单个 command 的 panic 不会再终止整个进程。
+fn install_panic_logger() {
+    let log_path = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("hub_panic.log")))
+        .unwrap_or_else(|| std::env::temp_dir().join("hub_panic.log"));
+    std::panic::set_hook(Box::new(move |info| {
+        let ts = {
+            let d = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default();
+            format!("{}.{:03}", d.as_secs(), d.subsec_millis())
+        };
+        let text = format!(
+            "=== PANIC @ {ts} ===\n{info}\n--- backtrace ---\n{}\n\n",
+            std::backtrace::Backtrace::force_capture()
+        );
+        eprintln!("{text}");
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+        {
+            use std::io::Write as _;
+            let _ = f.write_all(text.as_bytes());
+            let _ = f.flush();
+        }
+    }));
 }
