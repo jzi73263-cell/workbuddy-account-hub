@@ -1,3 +1,8 @@
+// ===== 线条图标（与 index.html 的 .ico 同款：SF Symbols 风格，继承 currentColor）=====
+// 动态写入按钮时用这些，避免 JS 把彩色 emoji 写回界面、与静态 SVG 图标混用。
+const ICO_UP = '<svg class="ico" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V3M5 6l3-3 3 3M3 13h10"/></svg>';
+const ICO_GIFT = '<svg class="ico" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="12" height="7.5" rx="1"/><path d="M8 6v7.5M2 9.2h12M6 6a2 2 0 1 1 2-2 2 2 0 1 1 2 2"/></svg>';
+
 // api.js — 数据拉取与 invoke 封装（v0.6.38 由 main.js 拆出）
 // ===== 宠物旅行（buddy travel） =====
 let buddyLocations = [];       // 可选地点列表 [{location_id,name,hour,reward,desc}]
@@ -36,7 +41,7 @@ function setBuddyState(state, loc, desc, arriveAt) {
   const map = {
     idle: ['休息中', 'idle', '🐱', '宠物在家休息，可以派它出去旅行赚积分。'],
     traveling: ['旅行中', 'traveling', '🧳', desc || '宠物正在旅途中，即将到达目的地。'],
-    arrived: ['已到达 🎉', 'arrived', '🎁', desc || '宠物已到达目的地，可以领取旅行奖励了！'],
+    arrived: ['已到达', 'arrived', '🎁', desc || '宠物已到达目的地，可以领取旅行奖励了！'],
   };
   const m = map[state] || map.idle;
   tag.textContent = m[0]; tag.className = 'st-tag ' + m[1];
@@ -45,10 +50,10 @@ function setBuddyState(state, loc, desc, arriveAt) {
   $('buddy-countdown').style.display = (state === 'traveling' && arriveAt) ? 'flex' : 'none';
   // 按钮可用性
   $('btn-buddy-depart').disabled = state !== 'idle';
-  if (state === 'idle') { $('btn-buddy-depart').textContent = '📤 派出宠物'; }
+  if (state === 'idle') { $('btn-buddy-depart').innerHTML = ICO_UP + '派出宠物'; }
   const claimBtn = $('btn-buddy-claim');
-  if (state === 'arrived') { claimBtn.disabled = false; claimBtn.innerHTML = '🎁 领取奖励'; }
-  else { claimBtn.disabled = true; claimBtn.innerHTML = '🎁 领取奖励'; }
+  if (state === 'arrived') { claimBtn.disabled = false; claimBtn.innerHTML = ICO_GIFT + '领取奖励'; }
+  else { claimBtn.disabled = true; claimBtn.innerHTML = ICO_GIFT + '领取奖励'; }
 }
 function buddyCountdownTick() {
   const c = $('buddy-countdown'); if (!c || c.style.display === 'none') return;
@@ -128,7 +133,7 @@ function renderBuddy(d) {
   else if (state === 'arrived') desc = `已到达「${locName}」，可领取 ${rewardFor !== undefined ? rewardFor + ' 积分' : '奖励'}！`;
   else if (state === 'idle') desc = '宠物在家休息，选个地点派它出去旅行赚积分吧。';
   setBuddyState(state, locName, desc, arriveAt);
-  $('buddy-loc').textContent = state === 'idle' ? '窝里休息 🏠' : locName;
+  $('buddy-loc').textContent = state === 'idle' ? '窝里休息' : locName;
   $('bd-today').textContent = dailyLimit ? '已派' : '未派';
   $('bd-credit').textContent = rewardFor !== undefined ? rewardFor : '—';
   $('bd-dur').textContent = durationH ? durationH + 'h' : '—';
