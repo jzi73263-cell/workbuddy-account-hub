@@ -1383,8 +1383,35 @@ fn backup_all() -> Result<Value, String> {
 
 #[tauri::command]
 fn switch_account(uid: String, allow_unverified_write: Option<bool>, migrate_sessions: Option<bool>) -> Result<Value, String> {
-    let r = ops::switch_account_full(&ops::vault_dir(), &uid, allow_unverified_write.unwrap_or(false), migrate_sessions.unwrap_or(false))?;
+    // v0.7.18：必须就地兜住 panic。
+    //
+    // 这是个**同步** command，Tauri 会在 WebView2 的 IPC 回调里直接执行它 —— 也就是
+    // 站在跨 FFI 的边界上。一旦 panic 逃出去就是 "panic in a function that cannot
+    // unwind"，进程以 0xc0000409 直接死掉（用户看到「切换成功了但 Hub 没了」），
+    // 改成 panic=unwind 也救不回来。catch_unwind 把 panic 截在 Rust 侧，转成 Err
+    // 返回前端，Hub 继续存活。
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        ops::switch_account_full(
+            &ops::vault_dir(),
+            &uid,
+            allow_unverified_write.unwrap_or(false),
+            migrate_sessions.unwrap_or(false),
+        )
+    }))
+    .map_err(|e| format!("切换过程中发生内部错误（已拦截，Hub 未退出）：{}", panic_payload_msg(&*e)))??;
     Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+}
+
+/// 从 `catch_unwind` 的 payload 里取出可读消息（`panic!("{}", x)` 落成 String，
+/// `panic!("字面量")` 落成 &str，其余形态无法还原）。
+fn panic_payload_msg(e: &(dyn std::any::Any + Send)) -> String {
+    if let Some(s) = e.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else if let Some(s) = e.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "未知 panic（payload 不是字符串）".to_string()
+    }
 }
 
 #[tauri::command]
